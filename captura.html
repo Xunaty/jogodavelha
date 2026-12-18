@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Captura das fotos</title>
+<style>
+body { font-family: Arial; text-align: center; }
+video { width: 300px; height: 300px; object-fit: cover; transform: scaleX(-1); border: 2px solid black; }
+#status { font-size: 20px; }
+</style>
+</head>
+<body>
+
+<h1>Captura das fotos</h1>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas" width="300" height="300" style="display: none"></canvas>
+<br><br>
+
+Gesto:
+<select id="gesto">
+  <option value="pedra">pedra</option>
+  <option value="papel">papel</option>
+  <option value="tesoura">tesoura</option>
+</select>
+
+Pasta:
+<select id="pasta">
+  <option value="treino">treino</option>
+  <option value="teste">teste</option>
+</select>
+
+Quantidade: <input id="quantidade" type="number" value="100" style="width: 60px">
+<br><br>
+<button onclick="capturar()">Capturar</button>
+
+<p id="status">parado</p>
+
+<script>
+var video = document.getElementById('video')
+var canvas = document.getElementById('canvas')
+
+navigator.mediaDevices.getUserMedia({ video: true }).then(function(stream) {
+    video.srcObject = stream
+}).catch(function(erro) {
+    document.getElementById('status').innerText = 'erro na camera: ' + erro
+})
+
+function capturar() {
+  var gesto = document.getElementById('gesto').value
+  var pasta = document.getElementById('pasta').value
+  var quantidade = document.getElementById('quantidade').value
+  var feitas = 0
+
+  // espera 3 segundos pra dar tempo de posicionar a mao
+  document.getElementById('status').innerText = 'comecando em 3 segundos...'
+
+  setTimeout(function() {
+    var timer = setInterval(function() {
+      // pega so o quadrado do meio da camera igual aparece na tela
+      var lado = Math.min(video.videoWidth, video.videoHeight)
+      var x = (video.videoWidth - lado) / 2
+      var y = (video.videoHeight - lado) / 2
+      canvas.getContext('2d').drawImage(video, x, y, lado, lado, 0, 0, 300, 300)
+      var imagem = canvas.toDataURL('image/jpeg')
+
+      fetch('http://127.0.0.1:5001/salvar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gesto: gesto, pasta: pasta, imagem: imagem })
+      })
+      .then(function(resposta) { return resposta.json() })
+      .then(function(dados) {
+        document.getElementById('status').innerText = gesto + ' (' + pasta + '): ' + dados.total + ' fotos'
+      })
+      .catch(function(erro) {
+        document.getElementById('status').innerText = 'erro ao salvar, o app.py ta rodando? ' + erro
+      })
+
+      feitas = feitas + 1
+      if (feitas >= quantidade) {
+        clearInterval(timer)
+      }
+    }, 300)
+  }, 3000)
+}
+</script>
+
+</body>
+</html>

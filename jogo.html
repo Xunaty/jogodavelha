@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pedra, Papel e Tesoura com IA</title>
+<style>
+body {
+  background-color: #1A1A1A;
+  color: white;
+  font-family: Inter, Arial, sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 20px;
+}
+h1 { color: #FFC43C; margin-bottom: 5px; }
+.subtitulo { color: #aaaaaa; margin-top: 0; }
+.placar { font-size: 28px; margin: 20px; }
+.placar span { color: #FFC43C; font-weight: bold; }
+.area { display: flex; justify-content: center; gap: 40px; align-items: flex-start; }
+.caixa { background-color: #262626; padding: 15px; border-radius: 10px; width: 320px; }
+.camera { position: relative; width: 300px; height: 300px; margin: auto; }
+.guia { position: absolute; left: 15%; top: 30%; width: 70%; height: 70%; border: 3px dashed #FFC43C; box-sizing: border-box; border-radius: 8px; }
+video { width: 300px; height: 300px; object-fit: cover; transform: scaleX(-1); border-radius: 8px; }
+#foto { width: 300px; height: 300px; border-radius: 8px; background-color: #333333; }
+.jogada { font-size: 80px; height: 100px; }
+#contagem { font-size: 40px; color: #FFC43C; height: 50px; margin: 10px; }
+#resultado { font-size: 32px; font-weight: bold; height: 45px; }
+button {
+  background-color: #FFC43C;
+  color: #1A1A1A;
+  border: none;
+  padding: 15px 40px;
+  font-size: 20px;
+  font-weight: bold;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { background-color: #ffd36b; }
+.probabilidades { text-align: left; font-family: monospace; font-size: 16px; }
+.upload { margin-top: 20px; color: #aaaaaa; }
+</style>
+</head>
+<body>
+
+<h1>Pedra, Papel e Tesoura</h1>
+<p class="subtitulo">voce contra a rede convolucional</p>
+
+<div class="placar">Voce <span id="pontosVoce">0</span> x <span id="pontosPc">0</span> Computador</div>
+
+<div class="area">
+  <div class="caixa">
+    <h3>Sua camera</h3>
+    <div class="camera">
+      <video id="video" autoplay playsinline></video>
+      <div class="guia"></div>
+    </div>
+    <p>coloca a mao dentro do quadrado</p>
+  </div>
+
+  <div class="caixa">
+    <h3>O que a IA viu</h3>
+    <canvas id="foto" width="300" height="300"></canvas>
+    <div class="probabilidades" id="probabilidades"></div>
+  </div>
+
+  <div class="caixa">
+    <h3>Computador jogou</h3>
+    <div class="jogada" id="jogadaPc">?</div>
+    <h3>Voce jogou</h3>
+    <div class="jogada" id="jogadaVoce">?</div>
+  </div>
+</div>
+
+<div id="contagem"></div>
+<div id="resultado"></div>
+<br>
+<button onclick="jogar()">JOGAR</button>
+
+<div class="upload">
+  ou manda uma foto: <input type="file" id="arquivo" accept="image/*" onchange="mandarArquivo()">
+</div>
+
+<script>
+var video = document.getElementById('video')
+var canvas = document.getElementById('foto')
+var pontosVoce = 0
+var pontosPc = 0
+var emojis = { pedra: '✊', papel: '✋', tesoura: '✌️' }
+
+navigator.mediaDevices.getUserMedia({ video: true }).then(function(stream) {
+  video.srcObject = stream
+}).catch(function(erro) {
+  document.getElementById('resultado').innerText = 'erro na camera: ' + erro
+})
+
+function jogar() {
+  document.getElementById('resultado').innerText = ''
+  document.getElementById('jogadaPc').innerText = '?'
+  document.getElementById('jogadaVoce').innerText = '?'
+  var palavras = ['Pedra...', 'Papel...', 'Tesoura...', 'JÁ!']
+  var i = 0
+  var timer = setInterval(function() {
+    document.getElementById('contagem').innerText = palavras[i]
+    i = i + 1
+    if (i == palavras.length) {
+      clearInterval(timer)
+      tirarFoto(video, video.videoWidth, video.videoHeight)
+    }
+  }, 700)
+}
+
+function mandarArquivo() {
+  var arquivo = document.getElementById('arquivo').files[0]
+  var img = new Image()
+  img.onload = function() {
+    tirarFoto(img, img.naturalWidth, img.naturalHeight)
+  }
+  img.src = URL.createObjectURL(arquivo)
+}
+
+function tirarFoto(origem, largura, altura) {
+  // pega o quadrado do meio igual na captura das fotos
+  var lado = Math.min(largura, altura)
+  var x = (largura - lado) / 2
+  var y = (altura - lado) / 2
+  // e dentro dele so o quadrado tracejado onde fica a mao, igual o recortar.py
+  canvas.getContext('2d').drawImage(origem, x + lado * 0.15, y + lado * 0.3, lado * 0.7, lado * 0.7, 0, 0, 300, 300)
+  var imagem = canvas.toDataURL('image/jpeg')
+
+  fetch('http://127.0.0.1:5001/jogar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imagem: imagem })
+  })
+  .then(function(resposta) { return resposta.json() })
+  .then(function(dados) {
+    if (dados.erro) {
+      document.getElementById('resultado').innerText = dados.erro
+      return
+    }
+    mostrarResultado(dados)
+  })
+  .catch(function(erro) {
+    document.getElementById('resultado').innerText = 'erro, o app.py ta rodando? ' + erro
+  })
+}
+
+function mostrarResultado(dados) {
+  var voce = dados.gesto
+  var opcoes = ['pedra', 'papel', 'tesoura']
+  var pc = opcoes[Math.floor(Math.random() * 3)]
+
+  document.getElementById('jogadaVoce').innerText = emojis[voce]
+  document.getElementById('jogadaPc').innerText = emojis[pc]
+  document.getElementById('contagem').innerText = 'a IA viu ' + voce + ' com ' + Math.round(dados.confianca * 100) + '% de certeza'
+
+  document.getElementById('probabilidades').innerHTML =
+    'papel: ' + Math.round(dados.probabilidades.papel * 100) + '%<br>' +
+    'pedra: ' + Math.round(dados.probabilidades.pedra * 100) + '%<br>' +
+    'tesoura: ' + Math.round(dados.probabilidades.tesoura * 100) + '%'
+
+  var resultado = ''
+  if (voce == pc) {
+    resultado = 'EMPATE'
+  } else if ((voce == 'pedra' && pc == 'tesoura') || (voce == 'papel' && pc == 'pedra') || (voce == 'tesoura' && pc == 'papel')) {
+    resultado = 'VOCE GANHOU!'
+    pontosVoce = pontosVoce + 1
+  } else {
+    resultado = 'VOCE PERDEU'
+    pontosPc = pontosPc + 1
+  }
+
+  document.getElementById('resultado').innerText = resultado
+  document.getElementById('pontosVoce').innerText = pontosVoce
+  document.getElementById('pontosPc').innerText = pontosPc
+}
+</script>
+
+</body>
+</html>
